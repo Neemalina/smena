@@ -1,0 +1,56 @@
+services:
+  init-secret:
+    image: postgres:16-alpine
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -s /secrets/db-password ]; then
+          umask 077
+          head -c 36 /dev/urandom | base64 > /secrets/password.tmp
+          mv /secrets/password.tmp /secrets/db-password
+        fi
+        chmod 0444 /secrets/db-password
+    volumes:
+      - db-secret:/secrets
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: smena
+      POSTGRES_USER: smena
+      POSTGRES_PASSWORD_FILE: /secrets/db-password
+    depends_on:
+      init-secret:
+        condition: service_completed_successfully
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - db-secret:/secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smena -d smena"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      PGHOST: db
+      PGUSER: smena
+      PGDATABASE: smena
+      DB_PASSWORD_FILE: /secrets/db-password
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - db-secret:/secrets:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+volumes:
+  db-data:
+  db-secret:
