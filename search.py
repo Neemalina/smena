@@ -24,11 +24,11 @@ def listing(db, user, kind, params):
     maximum = params.get("max", "")
     if minimum:
         minimum = number(minimum, "Зарплата от")
-        where.append(low + ">=?")
+        where.append(high + ">=?")
         args.append(minimum)
     if maximum:
         maximum = number(maximum, "Зарплата до")
-        where.append(high + "<=?")
+        where.append(low + "<=?")
         args.append(maximum)
     if minimum != "" and maximum != "" and minimum > maximum:
         raise Problem(422, "Зарплата от превышает верхнюю границу.")
